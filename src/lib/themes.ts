@@ -12,19 +12,18 @@ export type Palette = {
   accent: string;
   edge: string;
   thumb: string;
-  shadowSource: string;
-  shadowRest: string;
-  shadowChart: string;
+  shadowCard: string;
   shadowThumb: string;
   shadowTip: string;
   tipBg: string;
   tipFg: string;
   tipNote: string;
+  stage: string;
   columnShadow: string;
-  stops: HeatStop[];
   shade: RGB;
   topMix: number;
   rightMix: number;
+  stops: HeatStop[];
 };
 
 export type ThemeId = "amber" | "ember" | "noir" | "teal" | "cobalt-yellow" | "cobalt-white";
@@ -34,8 +33,8 @@ export const DEFAULT_THEME: ThemeId = "amber";
 export type ThemeDef = {
   id: ThemeId;
   label: string;
-    swatch: [string, string];
-    mode: "light" | "dark";
+  swatch: [string, string];
+  mode: "light" | "dark";
   palette: Palette;
 };
 
@@ -87,32 +86,14 @@ const COBALT_WHITE_STOPS: HeatStop[] = [
   { t: 1, color: { r: 255, g: 255, b: 255 } },
 ];
 
-const PAPER: Pick<
-  Palette,
-  | "shadowSource"
-  | "shadowRest"
-  | "shadowChart"
-  | "shadowThumb"
-  | "shadowTip"
-> = {
-  shadowSource: "rgba(60, 30, 10, 0.3)",
-  shadowRest: "rgba(60, 30, 10, 0.08)",
-  shadowChart: "rgba(60, 30, 10, 0.35)",
+const PAPER: Pick<Palette, "shadowCard" | "shadowThumb" | "shadowTip"> = {
+  shadowCard: "rgba(60, 30, 10, 0.32)",
   shadowThumb: "rgba(60, 30, 10, 0.14)",
   shadowTip: "rgba(31, 25, 21, 0.5)",
 };
 
-const INK_SHADOW: Pick<
-  Palette,
-  | "shadowSource"
-  | "shadowRest"
-  | "shadowChart"
-  | "shadowThumb"
-  | "shadowTip"
-> = {
-  shadowSource: "rgba(0, 0, 0, 0.45)",
-  shadowRest: "rgba(0, 0, 0, 0.28)",
-  shadowChart: "rgba(0, 0, 0, 0.55)",
+const INK_SHADOW: Pick<Palette, "shadowCard" | "shadowThumb" | "shadowTip"> = {
+  shadowCard: "rgba(0, 0, 0, 0.5)",
   shadowThumb: "rgba(0, 0, 0, 0.35)",
   shadowTip: "rgba(0, 0, 0, 0.55)",
 };
@@ -133,11 +114,9 @@ const emberLight: Palette = {
   tipBg: "#1f1915",
   tipFg: "#ffffff",
   tipNote: "#f3d2c4",
-  columnShadow: "rgba(120, 72, 40, 0.16)",
+  stage: "#ebe3d6",
+  columnShadow: "rgba(120, 72, 40, 0.16)", shade: { r: 90, g: 32, b: 8 }, topMix: 0.22, rightMix: 0.48,
   stops: EMBER_STOPS,
-  shade: { r: 90, g: 32, b: 8 },
-  topMix: 0.22,
-  rightMix: 0.48,
 };
 
 const emberDark: Palette = {
@@ -156,11 +135,9 @@ const emberDark: Palette = {
   tipBg: "#f4ede4",
   tipFg: "#1f1915",
   tipNote: "#9a3412",
-  columnShadow: "rgba(0, 0, 0, 0.45)",
+  stage: "#1b1511",
+  columnShadow: "rgba(0, 0, 0, 0.45)", shade: { r: 20, g: 10, b: 6 }, topMix: 0.16, rightMix: 0.42,
   stops: EMBER_DARK_STOPS,
-  shade: { r: 20, g: 10, b: 6 },
-  topMix: 0.16,
-  rightMix: 0.42,
 };
 
 export const THEMES: Record<ThemeId, ThemeDef> = {
@@ -199,11 +176,9 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       tipBg: "#f5f5f5",
       tipFg: "#0a0a0a",
       tipNote: "#c41212",
-      columnShadow: "rgba(0, 0, 0, 0.55)",
+      stage: "#070707",
+      columnShadow: "rgba(0, 0, 0, 0.55)", shade: { r: 0, g: 0, b: 0 }, topMix: 0.2, rightMix: 0.4,
       stops: NOIR_STOPS,
-      shade: { r: 0, g: 0, b: 0 },
-      topMix: 0.2,
-      rightMix: 0.4,
     },
   },
   teal: {
@@ -227,11 +202,9 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       tipBg: "#f3fbfc",
       tipFg: "#012a32",
       tipNote: "#c45e00",
-      columnShadow: "rgba(0, 20, 24, 0.45)",
+      stage: "#01242b",
+      columnShadow: "rgba(0, 20, 24, 0.45)", shade: { r: 0, g: 16, b: 18 }, topMix: 0.16, rightMix: 0.4,
       stops: TEAL_STOPS,
-      shade: { r: 0, g: 16, b: 18 },
-      topMix: 0.16,
-      rightMix: 0.4,
     },
   },
   "cobalt-yellow": {
@@ -255,11 +228,9 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       tipBg: "#ffe500",
       tipFg: "#051daa",
       tipNote: "#3a2e00",
-      columnShadow: "rgba(0, 0, 20, 0.4)",
+      stage: "#04136f",
+      columnShadow: "rgba(0, 0, 20, 0.4)", shade: { r: 2, g: 8, b: 50 }, topMix: 0.12, rightMix: 0.45,
       stops: COBALT_YELLOW_STOPS,
-      shade: { r: 2, g: 8, b: 50 },
-      topMix: 0.12,
-      rightMix: 0.45,
     },
   },
   "cobalt-white": {
@@ -283,11 +254,9 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       tipBg: "#ffffff",
       tipFg: "#051daa",
       tipNote: "#3340a0",
-      columnShadow: "rgba(0, 0, 20, 0.4)",
+      stage: "#04136f",
+      columnShadow: "rgba(0, 0, 20, 0.4)", shade: { r: 8, g: 16, b: 80 }, topMix: 0.05, rightMix: 0.35,
       stops: COBALT_WHITE_STOPS,
-      shade: { r: 8, g: 16, b: 80 },
-      topMix: 0.05,
-      rightMix: 0.35,
     },
   },
 };

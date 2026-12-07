@@ -24,8 +24,8 @@ export function Tip({ tip }: { tip: TipAnchor }) {
         transform: flip ? "translate(-50%, 14px)" : "translate(-50%, calc(-100% - 12px))",
       }}
     >
-      <p className="tip-when">{text.when}</p>
-      <p className="tip-count"><i style={{ background: heatHex(text.value) }} aria-hidden="true" />{text.count}</p>
+      <p className="tip-when">{text.title}</p>
+      <p className="tip-count"><i style={{ background: heatHex(text.value) }} aria-hidden="true" />{text.level}</p>
       <p className="tip-note">{text.note}</p>
     </div>
   );

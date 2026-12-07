@@ -1,5 +1,7 @@
 {
-  "name": "cadence",
+  "name": "facet",
+  "description": "A style template for one data grid shown as columns, dots, and a terminal.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {

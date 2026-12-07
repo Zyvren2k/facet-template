@@ -1,4 +1,4 @@
-import { MAX_COUNT, clamp01 } from "./grid";
+import { MAX_LEVEL, clamp01 } from "./grid";
 
 export type RGB = { r: number; g: number; b: number };
 
@@ -29,7 +29,7 @@ export function hexRgb(hex: string): RGB {
 }
 
 export function rampRgb(stops: HeatStop[], value: number): RGB {
-  const t = clamp01(value / MAX_COUNT);
+  const t = clamp01(value / MAX_LEVEL);
   let upper = stops[stops.length - 1];
   let lower = stops[0];
   for (let i = 1; i < stops.length; i++) {

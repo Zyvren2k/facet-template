@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Delivery cadence</title>
+    <title>Facet</title>
     <script>
       try {
-        var saved = JSON.parse(localStorage.getItem("cadence-theme") || "null");
+        var saved = JSON.parse(localStorage.getItem("facet-theme") || "null");
         var id = saved && typeof saved.id === "string" ? saved.id : "amber";
         var root = document.documentElement;
         root.dataset.theme = id;

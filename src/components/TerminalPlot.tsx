@@ -1,14 +1,14 @@
 import { useState, type CSSProperties, type RefObject } from "react";
 import { copy } from "../copy";
 import { readableOn } from "../lib/color";
-import { MONTH_LABELS, STATS, VALUES, tipText } from "../lib/data";
-import { MAX_COUNT, WEEKS, stepCell, type Cell } from "../lib/grid";
+import { BAND_DEFS, FRAME_LABELS, STATS, VALUES, frameLabel, tipText } from "../lib/data";
+import { FRAMES, MAX_LEVEL, stepCell, type Cell } from "../lib/grid";
 import { heatHex, heatRgb } from "../lib/heat";
 import { prefersReducedMotion } from "../lib/motion";
 import { readStored, writeStored } from "../lib/storage";
 import { anchorOf, type TipAnchor } from "./Tip";
 
-const CHAR_KEY = "cadence-charset";
+const CHAR_KEY = "facet-charset";
 
 const CHARSETS = {
   block: ["·", "░", "▒", "▓", "█"],
@@ -21,7 +21,7 @@ const loadCharset = (): Charset => (readStored(CHAR_KEY) === "ascii" ? "ascii" :
 
 function glyphIndex(value: number) {
   if (value <= 0) return 0;
-  return Math.min(4, Math.ceil((value / MAX_COUNT) * 4));
+  return Math.min(4, Math.ceil((value / MAX_LEVEL) * 4));
 }
 
 type Props = {
@@ -39,12 +39,12 @@ export function TerminalPlot({ active, selected, onSelect, onTip, onEnter, onEsc
   const [calm] = useState(prefersReducedMotion);
   const typing = active && !calm;
   const glyphs = CHARSETS[charset];
-  const busiest = STATS.busiest.when.replace(/^[A-Za-z]+, /, `${copy.dayShort[STATS.busiest.cell.day]} `);
+  const peak = `${STATS.highest.value} ${BAND_DEFS[STATS.highest.cell.band].name} ${frameLabel(STATS.highest.cell.frame)}`;
 
   const move = (key: string) => {
     const cell = stepCell(selected, key);
     onSelect(cell);
-    const node = termRef.current?.querySelector<HTMLElement>(`[data-week="${cell.week}"][data-day="${cell.day}"]`);
+    const node = termRef.current?.querySelector<HTMLElement>(`[data-frame="${cell.frame}"][data-band="${cell.band}"]`);
     if (node) onTip(anchorOf(cell, node));
   };
 
@@ -57,7 +57,6 @@ export function TerminalPlot({ active, selected, onSelect, onTip, onEnter, onEsc
   return (
     <div className={typing ? "term booting" : "term"}>
       <div className="term-bar">
-        <span className="term-dots" aria-hidden="true"><i /><i /><i /></span>
         <span className="term-title">{copy.term.title}</span>
         <button
           type="button"
@@ -89,34 +88,34 @@ export function TerminalPlot({ active, selected, onSelect, onTip, onEnter, onEsc
         }}
         onPointerLeave={() => onTip(null)}
       >
-        <p className="term-prompt"><span className="term-ps">$</span>{copy.term.prompt(WEEKS)}</p>
+        <p className="term-prompt"><span className="term-ps">$</span>{copy.term.prompt(FRAMES)}</p>
         <div className="term-grid">
-          <div className="term-months" aria-hidden="true">
+          <div className="term-frames" aria-hidden="true">
             <span />
-            {MONTH_LABELS.map((label, week) => <span key={week}>{label}</span>)}
+            {FRAME_LABELS.map((label, frame) => <span key={frame}>{label}</span>)}
           </div>
-          {copy.dayShort.map((name, day) => (
-            <div key={name} className="term-row" role="row">
-              <span className="term-day" role="rowheader">{name}</span>
-              {Array.from({ length: WEEKS }, (_, week) => {
-                const value = VALUES[week][day];
-                const cell = { week, day };
-                const on = selected.week === week && selected.day === day;
-                const cross = !on && (selected.week === week || selected.day === day);
+          {BAND_DEFS.map((def, band) => (
+            <div key={def.name} className="term-row" role="row">
+              <span className="term-band" role="rowheader">{def.name}</span>
+              {Array.from({ length: FRAMES }, (_, frame) => {
+                const value = VALUES[frame][band];
+                const cell = { frame, band };
+                const on = selected.frame === frame && selected.band === band;
+                const cross = !on && (selected.frame === frame || selected.band === band);
                 const label = tipText(cell);
                 const ink = heatHex(value);
                 return (
                   <span
-                    key={week}
+                    key={frame}
                     role="gridcell"
                     aria-selected={on}
-                    aria-label={`${label.when}, ${label.count}`}
-                    data-week={week}
-                    data-day={day}
+                    aria-label={`${label.title}, ${label.level}`}
+                    data-frame={frame}
+                    data-band={band}
                     className={["term-cell", typing ? "typing" : "", on ? "on" : "", cross ? "cross" : ""].filter(Boolean).join(" ")}
                     style={{
-                      "--w": week,
-                      "--d": day,
+                      "--frame": frame,
+                      "--band": band,
                       color: on ? readableOn(heatRgb(value)) : value === 0 ? undefined : ink,
                       background: on ? ink : undefined,
                     } as CSSProperties}
@@ -133,7 +132,7 @@ export function TerminalPlot({ active, selected, onSelect, onTip, onEnter, onEsc
           ))}
         </div>
         <p className="term-summary">
-          {copy.term.summary(STATS.total.toLocaleString("en-US"), busiest, STATS.longest)}
+          {copy.term.summary(STATS.total.toLocaleString("en-US"), peak, STATS.hold.length)}
           <i className="term-caret" aria-hidden="true" />
         </p>
       </div>

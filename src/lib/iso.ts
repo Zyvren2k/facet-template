@@ -1,5 +1,5 @@
-import { lerpRgb, rampRgb, type HeatStop, type RGB, type ShadeOpts } from "./color";
-import { DAYS, MAX_COUNT, WEEKS, clamp01 } from "./grid";
+﻿import { lerpRgb, rampRgb, type HeatStop, type RGB, type ShadeOpts } from "./color";
+import { BANDS, MAX_LEVEL, FRAMES, clamp01 } from "./grid";
 
 const COS = Math.cos(Math.PI / 6);
 const SIN = Math.sin(Math.PI / 6);
@@ -31,12 +31,12 @@ export function easeInOutCubic(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2;
 }
 
-export function riseDelay(week: number, day: number) {
-  return week * COL_GAP + day * ROW_GAP;
+export function riseDelay(frame: number, band: number) {
+  return frame * COL_GAP + band * ROW_GAP;
 }
 
-export function sinkDelay(week: number, day: number) {
-  return (WEEKS - 1 - week) * SINK_COL + (DAYS - 1 - day) * SINK_ROW;
+export function sinkDelay(frame: number, band: number) {
+  return (FRAMES - 1 - frame) * SINK_COL + (BANDS - 1 - band) * SINK_ROW;
 }
 
 function smoothstep(edge0: number, edge1: number, x: number) {
@@ -46,7 +46,7 @@ function smoothstep(edge0: number, edge1: number, x: number) {
 
 export function columnHeight(value: number) {
   if (value <= 0) return SLAB;
-  return Math.pow(value / MAX_COUNT, 1.22) * MAX_H;
+  return Math.pow(value / MAX_LEVEL, 1.22) * MAX_H;
 }
 
 export type FaceRGB = { body: RGB; top: RGB; right: RGB };
@@ -64,6 +64,8 @@ export type Point = { x: number; y: number };
 
 type Sample = { x: number; y: number };
 
+/** View angle around the vertical axis, in radians. 0 is the default isometric view. */
+let YAW = 0;
 let footprint: Sample[] | null = null;
 function squareFootprint(): Sample[] {
   if (footprint) return footprint;
@@ -73,8 +75,10 @@ function squareFootprint(): Sample[] {
     const c = Math.cos(theta);
     const s = Math.sin(theta);
     const e = 2 / 24;
-    const gx = Math.sign(c) * Math.abs(c) ** e * HALF;
-    const gy = Math.sign(s) * Math.abs(s) ** e * HALF;
+    const sx = Math.sign(c) * Math.abs(c) ** e * HALF;
+    const sy = Math.sign(s) * Math.abs(s) ** e * HALF;
+    const gx = sx * Math.cos(YAW) - sy * Math.sin(YAW);
+    const gy = sx * Math.sin(YAW) + sy * Math.cos(YAW);
     pts.push({
       x: gx * BX.x + gy * BY.x,
       y: gx * BX.y + gy * BY.y,
@@ -165,6 +169,7 @@ export type PlotLayout = {
   height: number;
   iso: Point[];
   flat: Point[];
+  center: Point;
   shadowIso: { cx: number; cy: number; rx: number; ry: number };
 };
 
@@ -174,10 +179,10 @@ function buildLayout(): PlotLayout {
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (let week = 0; week < WEEKS; week++) {
-    for (let day = 0; day < DAYS; day++) {
-      const x = week * STEP * BX.x + day * STEP * BY.x;
-      const y = week * STEP * BX.y + day * STEP * BY.y;
+  for (let frame = 0; frame < FRAMES; frame++) {
+    for (let band = 0; band < BANDS; band++) {
+      const x = frame * STEP * BX.x + band * STEP * BY.x;
+      const y = frame * STEP * BX.y + band * STEP * BY.y;
       raw.push({ x, y });
       minX = Math.min(minX, x);
       minY = Math.min(minY, y);
@@ -202,35 +207,72 @@ function buildLayout(): PlotLayout {
   midX /= iso.length;
   midY /= iso.length;
   const pitch = 16;
-  const gridW = (WEEKS - 1) * pitch;
-  const gridH = (DAYS - 1) * pitch;
-  const originX = Math.max(58, midX - gridW / 2);
+  const gridW = (FRAMES - 1) * pitch;
+  const gridH = (BANDS - 1) * pitch;
+  const originX = Math.max(78, midX - gridW / 2);
   const originY = midY - gridH / 2;
   const flat: Point[] = [];
-  for (let week = 0; week < WEEKS; week++) {
-    for (let day = 0; day < DAYS; day++) {
-      flat.push({ x: originX + week * pitch, y: originY + day * pitch });
+  for (let frame = 0; frame < FRAMES; frame++) {
+    for (let band = 0; band < BANDS; band++) {
+      flat.push({ x: originX + frame * pitch, y: originY + band * pitch });
     }
   }
-  const front = iso[WEEKS * DAYS - 1];
+  const front = iso[FRAMES * BANDS - 1];
   return {
     width,
     height,
     iso,
     flat,
+    center: { x: midX, y: midY },
     shadowIso: { cx: midX, cy: (iso[0].y + front.y) / 2 + 16, rx: width * 0.32, ry: 14 },
   };
 }
 
 export const LAYOUT = buildLayout();
 
-export const DRAW_ORDER: { week: number; day: number; index: number }[] = (() => {
-  const order: { week: number; day: number; index: number }[] = [];
-  for (let week = 0; week < WEEKS; week++) {
-    for (let day = 0; day < DAYS; day++) {
-      order.push({ week, day, index: week * DAYS + day });
+export const DRAW_ORDER: { frame: number; band: number; index: number }[] = (() => {
+  const order: { frame: number; band: number; index: number }[] = [];
+  for (let frame = 0; frame < FRAMES; frame++) {
+    for (let band = 0; band < BANDS; band++) {
+      order.push({ frame, band, index: frame * BANDS + band });
     }
   }
-  order.sort((a, b) => a.week + a.day - (b.week + b.day) || a.week - b.week);
+  order.sort((a, b) => a.frame + a.band - (b.frame + b.band) || a.frame - b.frame);
   return order;
 })();
+
+const CENTER_U = ((FRAMES - 1) / 2) * STEP;
+const CENTER_V = ((BANDS - 1) / 2) * STEP;
+
+/** Screen position of a (possibly fractional) frame and band under the current view angle. */
+export function gridPoint(frame: number, band: number): Point {
+  const du = frame * STEP - CENTER_U;
+  const dv = band * STEP - CENTER_V;
+  const u = du * Math.cos(YAW) - dv * Math.sin(YAW);
+  const v = du * Math.sin(YAW) + dv * Math.cos(YAW);
+  return { x: LAYOUT.center.x + (u * BX.x + v * BY.x), y: LAYOUT.center.y + (u * BX.y + v * BY.y) };
+}
+
+let orderSignature = "";
+export let ORDER_VERSION = 0;
+
+/** Turns the iso view. Updates cell positions, column footprints and the back-to-front draw order. */
+export function setYaw(yaw: number) {
+  if (yaw === YAW) return;
+  YAW = yaw;
+  footprint = null;
+  for (let frame = 0; frame < FRAMES; frame++) {
+    for (let band = 0; band < BANDS; band++) {
+      const point = gridPoint(frame, band);
+      const slot = LAYOUT.iso[frame * BANDS + band];
+      slot.x = point.x;
+      slot.y = point.y;
+    }
+  }
+  DRAW_ORDER.sort((a, b) => LAYOUT.iso[a.index].y - LAYOUT.iso[b.index].y || LAYOUT.iso[a.index].x - LAYOUT.iso[b.index].x);
+  const signature = DRAW_ORDER.map((item) => item.index).join(",");
+  if (signature !== orderSignature) {
+    orderSignature = signature;
+    ORDER_VERSION += 1;
+  }
+}

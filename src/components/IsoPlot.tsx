@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+﻿import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { copy } from "../copy";
-import { MONTH_MARKS, VALUES } from "../lib/data";
-import { DAYS, WEEKS, clamp01, stepCell, type Cell } from "../lib/grid";
+import { BAND_DEFS, FRAME_MARKS, STATS, VALUES } from "../lib/data";
+import { BANDS, FRAMES, cellIndex, clamp01, stepCell, type Cell } from "../lib/grid";
 import { prefersReducedMotion } from "../lib/motion";
 import { Legend } from "./Legend";
 import { anchorOf, type TipAnchor } from "./Tip";
@@ -13,12 +13,15 @@ import {
   INTRO_MS,
   SINK_CELL,
   SLIDE_MS,
+  ORDER_VERSION,
   anchorAt,
   cellPaths,
   easeInOutCubic,
   easeOutQuint,
   faceRGB,
+  gridPoint,
   riseDelay,
+  setYaw,
   shownHeight,
   sinkDelay,
   type FaceRGB,
@@ -38,6 +41,10 @@ type Props = {
   shade: ShadeOpts;
 };
 
+const AUTO_SPEED = 0.14;
+const IDLE_MS = 3000;
+const DRAG_RAD = 0.009;
+const TURN_STEP = 0.35;
 const THEME_MS = 650;
 const THEME_STAGGER = 120;
 
@@ -47,16 +54,38 @@ function contentFrame(heights: number[]): Frame {
   let minY = Infinity;
   let maxY = -Infinity;
   for (let index = 0; index < heights.length; index++) {
-    const week = Math.floor(index / DAYS);
-    const day = index % DAYS;
+    const frame = Math.floor(index / BANDS);
+    const band = index % BANDS;
     const anchor = anchorAt(index, 0);
-    const topY = anchor.y - shownHeight(heights[index], VALUES[week][day]) - DOT_R;
+    const topY = anchor.y - shownHeight(heights[index], VALUES[frame][band]) - DOT_R;
     minY = Math.min(minY, topY);
     maxY = Math.max(maxY, anchor.y + DOT_R);
   }
-  const y = Math.max(0, minY - 20);
+  const y = Math.max(0, minY - 38);
   const bottom = Math.min(LAYOUT.height, maxY + 36);
   return { x: 0, y, w: LAYOUT.width, h: Math.max(72, bottom - y) };
+}
+
+/** The iso view's box for the current view angle. The aspect ratio stays fixed so the page never jumps while turning. */
+function turnedFrame(): Frame {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let index = 0; index < FRAMES * BANDS; index++) {
+    const anchor = anchorAt(index, 0);
+    const topY = anchor.y - shownHeight(1, VALUES[Math.floor(index / BANDS)][index % BANDS]) - DOT_R;
+    minX = Math.min(minX, anchor.x - DOT_R - 12);
+    maxX = Math.max(maxX, anchor.x + DOT_R + 12);
+    minY = Math.min(minY, topY - 26);
+    maxY = Math.max(maxY, anchor.y + DOT_R + 34);
+  }
+  const aspect = ISO_FRAME.w / ISO_FRAME.h;
+  const contentW = maxX - minX + 56;
+  const contentH = maxY - minY;
+  const w = Math.max(contentW, contentH * aspect);
+  const h = w / aspect;
+  return { x: (minX + maxX) / 2 - w / 2, y: (minY + maxY) / 2 - h / 2, w, h };
 }
 
 function flatFrame(): Frame {
@@ -64,7 +93,7 @@ function flatFrame(): Frame {
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (let index = 0; index < WEEKS * DAYS; index++) {
+  for (let index = 0; index < FRAMES * BANDS; index++) {
     const anchor = anchorAt(index, 1);
     minX = Math.min(minX, anchor.x - DOT_R);
     maxX = Math.max(maxX, anchor.x + DOT_R);
@@ -84,7 +113,13 @@ function flatFrame(): Frame {
   };
 }
 
-const ISO_FRAME = contentFrame(Array.from({ length: WEEKS * DAYS }, () => 1));
+const HIGHEST_INDEX = cellIndex(STATS.highest.cell);
+const smoothUnit = (u: number) => {
+  const x = clamp01((u - 0.85) / 0.15);
+  return x * x * (3 - 2 * x);
+};
+
+const ISO_FRAME = contentFrame(Array.from({ length: FRAMES * BANDS }, () => 1));
 const FLAT_FRAME = flatFrame();
 
 function lerpFrame(a: Frame, b: Frame, t: number): Frame {
@@ -106,9 +141,9 @@ function cloneFace(face: FaceRGB): FaceRGB {
 
 function facesFor(stops: HeatStop[], shade: ShadeOpts) {
   const faces: FaceRGB[] = [];
-  for (let week = 0; week < WEEKS; week++) {
-    for (let day = 0; day < DAYS; day++) {
-      faces.push(faceRGB(VALUES[week][day], stops, shade));
+  for (let frame = 0; frame < FRAMES; frame++) {
+    for (let band = 0; band < BANDS; band++) {
+      faces.push(faceRGB(VALUES[frame][band], stops, shade));
     }
   }
   return faces;
@@ -119,13 +154,26 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
   const rightRefs = useRef<(SVGPathElement | null)[]>([]);
   const topRefs = useRef<(SVGPathElement | null)[]>([]);
   const hitRefs = useRef<(SVGCircleElement | null)[]>([]);
-  const monthRefs = useRef<(SVGTextElement | null)[]>([]);
-  const dayRefs = useRef<(SVGTextElement | null)[]>([]);
+  const frameMarkRefs = useRef<(SVGTextElement | null)[]>([]);
+  const bandRefs = useRef<(SVGTextElement | null)[]>([]);
   const notesRef = useRef<HTMLDivElement | null>(null);
   const focusRef = useRef<SVGCircleElement | null>(null);
+  const flagRef = useRef<SVGTextElement | null>(null);
+  const cellsRef = useRef<SVGGElement | null>(null);
+  const groupRefs = useRef<(SVGGElement | null)[]>([]);
+  const orderRef = useRef(ORDER_VERSION);
+  const frameRef = useRef<Frame | null>(null);
+  const frameYawRef = useRef(Number.NaN);
+  const yawRef = useRef(0);
+  const velRef = useRef(0);
+  const dragRef = useRef<{ x: number; t: number } | null>(null);
+  const hoverRef = useRef(false);
+  const idleRef = useRef(performance.now());
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const shadowRef = useRef<SVGEllipseElement | null>(null);
   const selectedRef = useRef(selected);
-  const uRef = useRef<number[]>(Array.from({ length: WEEKS * DAYS }, () => 0));
+  const uRef = useRef<number[]>(Array.from({ length: FRAMES * BANDS }, () => 0));
   const layoutRef = useRef(0);
   const rafRef = useRef(0);
   const colorRafRef = useRef(0);
@@ -141,11 +189,20 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
   const paint = (heights: number[]) => {
     const layoutT = layoutRef.current;
     const mark = markOpacity(layoutT);
+    setYaw(yawRef.current);
+    if (orderRef.current !== ORDER_VERSION && cellsRef.current) {
+      orderRef.current = ORDER_VERSION;
+      cellsRef.current.append(...DRAW_ORDER.map((item) => groupRefs.current[item.index]).filter((node): node is SVGGElement => !!node));
+    }
+    if (frameYawRef.current !== yawRef.current) {
+      frameYawRef.current = yawRef.current;
+      frameRef.current = turnedFrame();
+    }
     for (let index = 0; index < heights.length; index++) {
       const u = heights[index];
-      const week = Math.floor(index / DAYS);
-      const day = index % DAYS;
-      const paths = cellPaths(index, u, VALUES[week][day], layoutT);
+      const frame = Math.floor(index / BANDS);
+      const band = index % BANDS;
+      const paths = cellPaths(index, u, VALUES[frame][band], layoutT);
       const anchor = anchorAt(index, layoutT);
       const left = leftRefs.current[index];
       const right = rightRefs.current[index];
@@ -169,7 +226,8 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
         hit.setAttribute("cy", anchor.y.toFixed(1));
       }
     }
-    const frame = layoutT > 0 ? lerpFrame(ISO_FRAME, FLAT_FRAME, layoutT) : ISO_FRAME;
+    const isoFrame = frameRef.current ?? ISO_FRAME;
+    const frame = layoutT > 0 ? lerpFrame(isoFrame, FLAT_FRAME, layoutT) : isoFrame;
     plotRef.current?.setAttribute(
       "viewBox",
       `${frame.x.toFixed(1)} ${frame.y.toFixed(1)} ${frame.w.toFixed(1)} ${frame.h.toFixed(1)}`,
@@ -183,21 +241,24 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
       shadow.setAttribute("ry", String(LAYOUT.shadowIso.ry));
       shadow.setAttribute("opacity", (1 - layoutT).toFixed(3));
     }
-    MONTH_MARKS.forEach((item, markIndex) => {
-      const node = monthRefs.current[markIndex];
+    FRAME_MARKS.forEach((item, markIndex) => {
+      const node = frameMarkRefs.current[markIndex];
       if (!node) return;
-      const isoSunday = anchorAt(item.week * DAYS + DAYS - 1, 0);
-      const flatHead = anchorAt(item.week * DAYS, 1);
-      const x = isoSunday.x + (flatHead.x - isoSunday.x) * layoutT;
-      const y = isoSunday.y + 20 + (flatHead.y - 16 - (isoSunday.y + 20)) * layoutT;
+      // Put the frame label on whichever long edge is nearer the viewer.
+      const farEnd = gridPoint(item.frame, BANDS - 1 + 1.5);
+      const nearEnd = gridPoint(item.frame, -1.5);
+      const edge = farEnd.y >= nearEnd.y ? farEnd : nearEnd;
+      const flatHead = anchorAt(item.frame * BANDS, 1);
+      const x = edge.x + (flatHead.x - edge.x) * layoutT;
+      const y = edge.y + 14 + (flatHead.y - 16 - (edge.y + 14)) * layoutT;
       node.setAttribute("x", x.toFixed(1));
       node.setAttribute("y", y.toFixed(1));
-      node.setAttribute("opacity", mark.toFixed(3));
+      node.setAttribute("opacity", "1");
     });
-    for (let day = 0; day < DAYS; day++) {
-      const node = dayRefs.current[day];
+    for (let band = 0; band < BANDS; band++) {
+      const node = bandRefs.current[band];
       if (!node) continue;
-      const row = anchorAt(day, layoutT);
+      const row = anchorAt(band, layoutT);
       node.setAttribute("x", (row.x - 18).toFixed(1));
       node.setAttribute("y", (row.y + 3).toFixed(1));
       node.setAttribute("opacity", mark.toFixed(3));
@@ -208,9 +269,17 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
       notes.style.maxHeight = `${Math.round(mark * 36)}px`;
     }
     const current = selectedRef.current;
-    const focusAt = anchorAt(current.week * DAYS + current.day, layoutT);
+    const focusAt = anchorAt(current.frame * BANDS + current.band, layoutT);
     focusRef.current?.setAttribute("cx", focusAt.x.toFixed(1));
     focusRef.current?.setAttribute("cy", focusAt.y.toFixed(1));
+    const flag = flagRef.current;
+    if (flag) {
+      const top = anchorAt(HIGHEST_INDEX, layoutT);
+      const rise = shownHeight(heights[HIGHEST_INDEX], STATS.highest.value);
+      flag.setAttribute("x", top.x.toFixed(1));
+      flag.setAttribute("y", (top.y - rise - 12).toFixed(1));
+      flag.setAttribute("opacity", ((1 - layoutT) * smoothUnit(heights[HIGHEST_INDEX])).toFixed(3));
+    }
   };
 
   const paintRef = useRef(paint);
@@ -241,8 +310,8 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
       if (stop) return;
       let pending = false;
       colorRef.current = from.map((start, index) => {
-        const week = Math.floor(index / DAYS);
-        const delay = (week / (WEEKS - 1)) * THEME_STAGGER;
+        const frame = Math.floor(index / BANDS);
+        const delay = (frame / (FRAMES - 1)) * THEME_STAGGER;
         const local = Math.min(1, Math.max(0, (now - started - delay) / THEME_MS));
         if (local < 1) pending = true;
         const t = easeInOutCubic(local);
@@ -282,9 +351,9 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
           if (stop) return;
           let pending = false;
           const next = from.map((start, index) => {
-            const week = Math.floor(index / DAYS);
-            const day = index % DAYS;
-            const delay = kind === "rise" ? riseDelay(week, day) : sinkDelay(week, day);
+            const frame = Math.floor(index / BANDS);
+            const band = index % BANDS;
+            const delay = kind === "rise" ? riseDelay(frame, band) : sinkDelay(frame, band);
             const local = Math.min(1, Math.max(0, (now - started - delay) / cell));
             if (local < 1) pending = true;
             return start + (target - start) * easeOutQuint(local);
@@ -349,8 +418,49 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
     };
   }, [mode]);
 
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const before = yawRef.current;
+      let yaw = before;
+      if (modeRef.current === "3d" && layoutRef.current < 0.01) {
+        if (!dragRef.current) {
+          if (Math.abs(velRef.current) > 0.02) {
+            yaw += velRef.current * dt;
+            velRef.current *= Math.pow(0.04, dt);
+            idleRef.current = now;
+          } else if (!hoverRef.current && now - idleRef.current > IDLE_MS && !prefersReducedMotion()) {
+            yaw += AUTO_SPEED * dt;
+          }
+        }
+      } else if (!dragRef.current) {
+        const turn = Math.PI * 2;
+        const home = Math.round(yaw / turn) * turn;
+        yaw += (home - yaw) * Math.min(1, dt * 6);
+        velRef.current = 0;
+      }
+      if (Math.abs(yaw - before) > 1e-6) {
+        yawRef.current = yaw;
+        paintRef.current(uRef.current);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const turnBy = (radians: number) => {
+    yawRef.current += radians;
+    velRef.current = 0;
+    idleRef.current = performance.now();
+    paintRef.current(uRef.current);
+  };
+
   const showTip = (cell: Cell) => {
-    const hit = hitRefs.current[cell.week * DAYS + cell.day];
+    const hit = hitRefs.current[cell.frame * BANDS + cell.band];
     if (hit) onTip(anchorOf(cell, hit));
   };
 
@@ -360,14 +470,14 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
     showTip(cell);
   };
 
-  const selectedIndex = selected.week * DAYS + selected.day;
+  const selectedIndex = selected.frame * BANDS + selected.band;
   const focus = anchorAt(selectedIndex, layoutRef.current);
 
   return (
     <>
     <svg
       ref={plotRef}
-      className="iso"
+      className={mode === "3d" ? "iso rotatable" : "iso"}
       viewBox={`0 0 ${LAYOUT.width} ${LAYOUT.height}`}
       role="grid"
       aria-label={mode === "3d" ? copy.iso.columns : copy.iso.dots}
@@ -382,9 +492,48 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
         } else if (event.key === "Escape") {
           event.preventDefault();
           onEscape();
+        } else if (event.key === "[" || event.key === "]") {
+          event.preventDefault();
+          if (mode === "3d") turnBy(event.key === "[" ? -TURN_STEP : TURN_STEP);
         }
       }}
-      onPointerLeave={() => onTip(null)}
+      onPointerEnter={() => { hoverRef.current = true; }}
+      onPointerLeave={() => {
+        hoverRef.current = false;
+        idleRef.current = performance.now();
+        onTip(null);
+      }}
+      onPointerDown={(event) => {
+        if (mode !== "3d" || layoutRef.current > 0.01) return;
+        dragRef.current = { x: event.clientX, t: event.timeStamp };
+        velRef.current = 0;
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // Capture is only a convenience; dragging still works without it.
+        }
+        onTip(null);
+      }}
+      onPointerMove={(event) => {
+        const drag = dragRef.current;
+        if (!drag) return;
+        const dx = event.clientX - drag.x;
+        const dt = Math.max(1, event.timeStamp - drag.t) / 1000;
+        drag.x = event.clientX;
+        drag.t = event.timeStamp;
+        const radians = dx * DRAG_RAD;
+        yawRef.current += radians;
+        velRef.current = Math.max(-4, Math.min(4, radians / dt));
+        paintRef.current(uRef.current);
+      }}
+      onPointerUp={() => {
+        dragRef.current = null;
+        idleRef.current = performance.now();
+      }}
+      onPointerCancel={() => {
+        dragRef.current = null;
+        idleRef.current = performance.now();
+      }}
     >
       <defs>
         <filter id="ground-shadow" x="-30%" y="-80%" width="160%" height="260%">
@@ -400,8 +549,9 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
         fill="var(--column-shadow)"
         filter="url(#ground-shadow)"
       />
+      <g ref={cellsRef}>
       {DRAW_ORDER.map((item) => (
-        <g key={item.index} pointerEvents="none">
+        <g key={item.index} pointerEvents="none" ref={(node) => { groupRefs.current[item.index] = node; }}>
           <path ref={(node) => { leftRefs.current[item.index] = node; }} />
           <path ref={(node) => { rightRefs.current[item.index] = node; }} />
           <path
@@ -412,15 +562,16 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
           />
         </g>
       ))}
-      {MONTH_MARKS.map((mark, markIndex) => {
-        const sunday = LAYOUT.iso[mark.week * DAYS + DAYS - 1];
+      </g>
+      {FRAME_MARKS.map((mark, markIndex) => {
+        const frameEdge = LAYOUT.iso[mark.frame * BANDS + BANDS - 1];
         return (
           <text
-            key={mark.label + mark.week}
-            ref={(node) => { monthRefs.current[markIndex] = node; }}
-            x={sunday.x}
-            y={sunday.y + 20}
-            className="iso-month"
+            key={mark.label + mark.frame}
+            ref={(node) => { frameMarkRefs.current[markIndex] = node; }}
+            x={frameEdge.x}
+            y={frameEdge.y + 20}
+            className="iso-frame"
             textAnchor="middle"
             opacity={0}
           >
@@ -428,15 +579,15 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
           </text>
         );
       })}
-      {copy.dayShort.map((name, day) => {
-        const row = LAYOUT.flat[day];
+      {BAND_DEFS.map(({ name }, band) => {
+        const row = LAYOUT.flat[band];
         return (
           <text
             key={name}
-            ref={(node) => { dayRefs.current[day] = node; }}
+            ref={(node) => { bandRefs.current[band] = node; }}
             x={row.x - 18}
             y={row.y + 3}
-            className="iso-day"
+            className="iso-band"
             textAnchor="end"
             opacity={0}
           >
@@ -444,6 +595,16 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
           </text>
         );
       })}
+      <text
+        ref={flagRef}
+        x={LAYOUT.iso[HIGHEST_INDEX].x}
+        y={LAYOUT.iso[HIGHEST_INDEX].y}
+        className="iso-flag"
+        textAnchor="middle"
+        opacity={0}
+      >
+        {`${STATS.highest.value} · ${STATS.highest.title}`}
+      </text>
       <circle
         ref={focusRef}
         cx={focus.x}
@@ -456,8 +617,8 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
         pointerEvents="none"
       />
       {LAYOUT.iso.map((center, index) => {
-        const week = Math.floor(index / DAYS);
-        const day = index % DAYS;
+        const frame = Math.floor(index / BANDS);
+        const band = index % BANDS;
         return (
           <circle
             key={index}
@@ -469,7 +630,8 @@ export function IsoPlot({ mode, selected, onSelect, onTip, onEnter, onEscape, pl
             role="gridcell"
             aria-selected={index === selectedIndex}
             onPointerEnter={() => {
-              const cell = { week, day };
+              if (dragRef.current) return;
+              const cell = { frame, band };
               onSelect(cell);
               showTip(cell);
             }}

@@ -1,7 +1,8 @@
 import { DEFAULT_THEME, THEMES, type Palette, type ThemeId } from "./themes";
 import { readStored, writeStored } from "./storage";
 
-export const STORAGE_KEY = "cadence-theme";
+// The inline script in index.html reads this same key before the app loads.
+const STORAGE_KEY = "facet-theme";
 
 const CSS_VARS: [keyof Palette, string][] = [
   ["ground", "--ground"],
@@ -15,18 +16,17 @@ const CSS_VARS: [keyof Palette, string][] = [
   ["accent", "--accent"],
   ["edge", "--edge"],
   ["thumb", "--thumb"],
-  ["shadowSource", "--shadow-source"],
-  ["shadowRest", "--shadow-rest"],
-  ["shadowChart", "--shadow-chart"],
+  ["shadowCard", "--shadow-card"],
+  ["columnShadow", "--column-shadow"],
   ["shadowThumb", "--shadow-thumb"],
   ["shadowTip", "--shadow-tip"],
   ["tipBg", "--tip-bg"],
   ["tipFg", "--tip-fg"],
   ["tipNote", "--tip-note"],
-  ["columnShadow", "--column-shadow"],
+  ["stage", "--stage"],
 ];
 
-export function isThemeId(value: unknown): value is ThemeId {
+function isThemeId(value: unknown): value is ThemeId {
   return typeof value === "string" && value in THEMES;
 }
 

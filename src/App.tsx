@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+﻿import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { DotGrid, cellKey } from "./components/DotGrid";
 import { IsoPlot } from "./components/IsoPlot";
-import { Legend } from "./components/Legend";
 import { TerminalPlot } from "./components/TerminalPlot";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
-import { Tip, anchorOf, type TipAnchor } from "./components/Tip";
+import { Tip, type TipAnchor } from "./components/Tip";
 import { copy } from "./copy";
-import { MONTH_LABELS, STATS, VALUES, dataProblem, tipText } from "./lib/data";
-import { DAYS, WEEKS, stepCell, type Cell } from "./lib/grid";
+import { BAND_DEFS, STATS, dataProblem, tipText } from "./lib/data";
+import { FRAMES, type Cell } from "./lib/grid";
 import { heatHex, setHeatStops } from "./lib/heat";
 import { prefersReducedMotion } from "./lib/motion";
 import { applyTheme, loadThemeId, saveThemeId } from "./lib/theme";
@@ -18,7 +18,6 @@ const CYCLE: Mode[] = ["3d", "grid", "term"];
 const CLOSE_MS = 960;
 const MORPH_MS = 1000;
 
-const cellKey = ({ week, day }: Cell) => `${week}-${day}`;
 const reveal = (k: number) => ({ "--k": k }) as CSSProperties;
 
 export function App() {
@@ -27,7 +26,7 @@ export function App() {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [mode, setMode] = useState<Mode>("grid");
-  const [selected, setSelected] = useState<Cell>({ week: 20, day: 0 });
+  const [selected, setSelected] = useState<Cell>(STATS.highest.cell);
   const [lit, setLit] = useState(false);
   const [tip, setTip] = useState<TipAnchor | null>(null);
   const plotRef = useRef<SVGSVGElement>(null);
@@ -130,11 +129,6 @@ export function App() {
     else plotRef.current?.focus();
   }, [open, mounted, mode]);
 
-  const showCardTip = (cell: Cell) => {
-    const node = cellRefs.current.get(cellKey(cell));
-    if (node) setTip(anchorOf(cell, node));
-  };
-
   const pick = (cell: Cell) => {
     setLit(true);
     setSelected(cell);
@@ -153,6 +147,8 @@ export function App() {
   const picked = tipText(selected);
   const total = STATS.total.toLocaleString("en-US");
   const plotProps = { selected, onSelect: pick, onTip: setTip, onEnter: toggleMode, onEscape: stepBack };
+  const peak = BAND_DEFS[STATS.peakBand];
+  const holdBand = BAND_DEFS[STATS.hold.band];
 
   return (
     <main className="page">
@@ -161,7 +157,7 @@ export function App() {
           <header className="stage-head">
             <div>
               <h1 id="picture-title">{copy.title}</h1>
-              <p className="quiet">{copy.range(STATS.rangeLabel, WEEKS)}</p>
+              <p className="quiet">{copy.range}</p>
             </div>
             <p className="total">
               <strong>{total}</strong>
@@ -172,69 +168,16 @@ export function App() {
           {problem ? <p className="state" role="alert">{problem}</p> : (
             <>
               <p className="insight">
-                {copy.insight(copy.dayNames[STATS.peakDay], STATS.byDay[STATS.peakDay], STATS.weekendShare)}
+                {copy.insight(peak.name, STATS.byBand[STATS.peakBand], STATS.highest.value, STATS.highest.title)}
               </p>
-              <div className="picture">
-                <div className="picture-body">
-                  <div className="month-row" aria-hidden="true">
-                    {MONTH_LABELS.map((label, week) => <span key={week}>{label}</span>)}
-                  </div>
-                  <div className="day-labels" aria-hidden="true">
-                    {copy.dayShort.map((name, day) => <span key={name}>{day % 2 === 0 && day < 6 ? name : ""}</span>)}
-                  </div>
-                  <div
-                    className="dotgrid"
-                    role="grid"
-                    aria-label={copy.grid.label}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        reveal3d(selected);
-                        return;
-                      }
-                      if (!event.key.startsWith("Arrow")) return;
-                      event.preventDefault();
-                      const next = stepCell(selected, event.key);
-                      pick(next);
-                      showCardTip(next);
-                      cellRefs.current.get(cellKey(next))?.focus();
-                    }}
-                    onPointerLeave={() => setTip(null)}
-                  >
-                    {Array.from({ length: WEEKS }, (_, week) => (
-                      <div key={week} className="dotcol" role="row">
-                        {Array.from({ length: DAYS }, (_, day) => {
-                          const cell = { week, day };
-                          const on = lit && selected.week === week && selected.day === day;
-                          const label = tipText(cell);
-                          return (
-                            <button
-                              key={day}
-                              type="button"
-                              role="gridcell"
-                              aria-selected={on}
-                              aria-label={`${label.when}, ${label.count}`}
-                              className={on ? "dot on" : "dot"}
-                              style={{ background: heatHex(VALUES[week][day]), "--w": week, "--d": day } as CSSProperties}
-                              tabIndex={selected.week === week && selected.day === day ? 0 : -1}
-                              ref={(node) => {
-                                if (node) cellRefs.current.set(cellKey(cell), node);
-                                else cellRefs.current.delete(cellKey(cell));
-                              }}
-                              onPointerEnter={() => {
-                                pick(cell);
-                                showCardTip(cell);
-                              }}
-                              onClick={() => reveal3d(cell)}
-                            />
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <Legend />
-              </div>
+              <DotGrid
+                selected={selected}
+                lit={lit}
+                cellRefs={cellRefs}
+                onPick={pick}
+                onReveal={reveal3d}
+                onTip={setTip}
+              />
               <footer className="foot">
                 <p className="quiet">{copy.openHint}</p>
               </footer>
@@ -246,12 +189,12 @@ export function App() {
           <article className="stage chart-card" aria-labelledby="chart-title">
             <header className="stage-head reveal" style={reveal(0)}>
               <div>
-                <h2 id="chart-title">{picked.when}</h2>
-                <p className="day-count">
+                <h2 id="chart-title">{picked.title}</h2>
+                <p className="cell-level">
                   <i style={{ background: heatHex(picked.value) }} aria-hidden="true" />
-                  {picked.count}
+                  {picked.level}
                 </p>
-                <p className="quiet week-note">{picked.note}</p>
+                <p className="quiet cell-note">{picked.note}</p>
               </div>
               <button type="button" className="text-btn" aria-label={copy.chart.closeLabel} onClick={closeChart}>
                 {copy.chart.close}
@@ -293,15 +236,15 @@ export function App() {
             <dl className="facts">
               <div className="reveal" style={reveal(3)}>
                 <dt>{copy.chart.total}</dt>
-                <dd>{total}<span>{copy.chart.totalNote(WEEKS)}</span></dd>
+                <dd>{total}<span>{copy.chart.totalNote(FRAMES)}</span></dd>
               </div>
               <div className="reveal" style={reveal(4)}>
-                <dt>{copy.chart.busiest}</dt>
-                <dd>{STATS.busiest.value}<span>{STATS.busiest.when}</span></dd>
+                <dt>{copy.chart.highest}</dt>
+                <dd>{STATS.highest.value}<span>{STATS.highest.title}</span></dd>
               </div>
               <div className="reveal" style={reveal(5)}>
-                <dt>{copy.chart.streak}</dt>
-                <dd>{STATS.longest}<span>{copy.chart.streakNote}</span></dd>
+                <dt>{copy.chart.hold}</dt>
+                <dd>{STATS.hold.length}<span>{copy.chart.holdNote(holdBand.name)}</span></dd>
               </div>
             </dl>
             <p className="quiet hint reveal" style={reveal(6)}>{copy.chart.hints[mode]}</p>
