@@ -8,6 +8,12 @@ Select a cell to open the chart. The chart has three views: Columns, Dots, and T
 
 The page has six color schemes: Amber, Ember, Noir Red, Teal Amber, Cobalt Yellow, and Cobalt White. The color scheme and the terminal character set are kept in the browser.
 
+![Rotating columns](docs/preview.gif)
+
+![Terminal view](docs/preview-terminal.png)
+
+![Columns view](docs/preview-columns.png)
+
 ## Change the data
 
 Replace the matrix in `src/lib/sample.ts`. Rename the band labels in `src/lib/data.ts`. The grid size and the level range are `FRAMES`, `BANDS`, and `MAX_LEVEL` in `src/lib/grid.ts`. If the matrix changes size, keep those constants in step with it. Visible sentences live in `src/copy.ts`. Color schemes live in `src/lib/themes.ts`.
