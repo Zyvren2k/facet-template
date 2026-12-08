@@ -5,8 +5,8 @@ export const copy = {
   unit: "total level",
   range: `Sample data, ${FRAMES} frames × ${BANDS} bands`,
   insight: (band: string, average: number, value: number, where: string) =>
-    `${band} averages ${average} per frame, the highest of any band. The highest cell is ${value}, at ${where}.`,
-  openHint: "Select a cell to open the 3D view.",
+    `${band} has the highest average, ${average} per frame. The peak cell is ${where}, at ${value}.`,
+  openHint: "Select a cell to open its chart.",
   legendMax: `${MAX_LEVEL}`,
 
   level: (n: number) => `Level ${n} of ${MAX_LEVEL}`,
@@ -21,17 +21,19 @@ export const copy = {
   },
 
   grid: {
-    label: "Level per band and frame. Arrow keys move between cells, Enter opens the 3D view.",
+    label: "Level per band and frame. Arrow keys move, Enter opens the chart.",
+    avg: "avg",
+    total: "total",
   },
   iso: {
-    columns: "Levels as 3D columns. Arrow keys move, Enter shows dots, Escape goes back.",
-    dots: "Levels as dots. Arrow keys move, Enter shows the terminal, Escape closes.",
+    columns: "Levels as 3D columns. Arrow keys move, Enter switches view, Escape goes back.",
+    dots: "Levels as dots. Arrow keys move, Enter switches view, Escape closes.",
     axis: "Frames run left to right. Bands start at the top row.",
   },
   term: {
     title: "~/facet",
     prompt: (frames: number) => `levels --frames ${frames}`,
-    label: "Level per band and frame as terminal characters. Arrow keys move, Enter shows columns, Escape goes back.",
+    label: "Level per band and frame as terminal characters. Arrow keys move, Enter switches view, Escape goes back.",
     charsetBlocks: "Character set: blocks. Switch to ASCII.",
     charsetAscii: "Character set: ASCII. Switch to blocks.",
     summary: (total: string, peak: string, run: number) =>
@@ -45,15 +47,32 @@ export const copy = {
     columns: "Columns",
     dots: "Dots",
     terminal: "Terminal",
-    total: "Total level",
-    totalNote: (frames: number) => `across ${frames} frames`,
+    total: "Total",
+    totalNote: (frames: number) => `across all ${frames} frames`,
     highest: "Highest cell",
     hold: "Longest run",
-    holdNote: (band: string) => `frames at level ${HOLD_LEVEL}+ in ${band}`,
+    holdUnit: "frames",
+    holdNote: (band: string, from: string, to: string) =>
+      `${band}, ${from} to ${to}, level ${HOLD_LEVEL}+`,
     hints: {
-      "3d": "Drag to turn the view, or press [ and ]. It turns slowly on its own when idle. Arrow keys move, Enter shows dots, Escape goes back.",
-      grid: "Hover a dot for its band and level. Arrow keys move, Enter shows the terminal, Escape closes.",
-      term: "Hover a character for its level. Arrow keys move, Enter shows columns, Escape goes back.",
+      "3d": [
+        { keys: ["[", "]"], label: "or drag to turn" },
+        { keys: ["←", "→", "↑", "↓"], label: "move" },
+        { keys: ["Enter"], label: "next view" },
+        { keys: ["Esc"], label: "back" },
+      ],
+      grid: [
+        { keys: [], label: "Hover for details" },
+        { keys: ["←", "→", "↑", "↓"], label: "move" },
+        { keys: ["Enter"], label: "next view" },
+        { keys: ["Esc"], label: "close" },
+      ],
+      term: [
+        { keys: [], label: "Hover for details" },
+        { keys: ["←", "→", "↑", "↓"], label: "move" },
+        { keys: ["Enter"], label: "next view" },
+        { keys: ["Esc"], label: "back" },
+      ],
     },
   },
 

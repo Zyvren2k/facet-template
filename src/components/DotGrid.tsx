@@ -3,7 +3,6 @@ import { copy } from "../copy";
 import { BAND_DEFS, FRAME_LABELS, STATS, VALUES, tipText } from "../lib/data";
 import { BANDS, FRAMES, MAX_LEVEL, stepCell, type Cell } from "../lib/grid";
 import { heatHex } from "../lib/heat";
-import { Legend } from "./Legend";
 import { anchorOf, type TipAnchor } from "./Tip";
 
 type Props = {
@@ -126,8 +125,9 @@ export function DotGrid({ selected, lit, cellRefs, onPick, onReveal, onTip }: Pr
             />
           ))}
         </div>
+        <span className="cap cap-avg" aria-hidden="true">{copy.grid.avg}</span>
+        <span className="cap cap-total" aria-hidden="true">{copy.grid.total}</span>
       </div>
-      <Legend sized />
     </div>
   );
 }

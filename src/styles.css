@@ -92,10 +92,15 @@ button {
 
 button:disabled { cursor: not-allowed; }
 
-button:focus-visible,
-svg:focus-visible {
+button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The plot clips its own overflow, so its ring sits inside the edge. */
+svg:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
 }
 
 h1, h2, p, dl, dd { margin: 0; }
@@ -197,18 +202,25 @@ h1, h2 {
 
 .quiet { color: var(--quiet); font-size: 13px; }
 
-.total { text-align: right; flex: none; }
+/* Two rows with baseline alignment: title with the figure, subtitle with its unit. */
+.head-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  row-gap: 6px;
+  align-items: baseline;
+}
 
-.total strong {
-  display: block;
+.total-value {
   font-family: var(--serif);
   font-size: 46px;
   line-height: 0.95;
   font-weight: 600;
   letter-spacing: -0.02em;
+  text-align: right;
 }
 
-.total span { display: block; margin-top: 4px; color: var(--quiet); font-size: 12px; }
+.total-unit { color: var(--quiet); font-size: 12px; text-align: right; }
 
 .insight {
   margin-top: 16px;
@@ -234,16 +246,26 @@ h1, h2 {
 
 .cell-note { margin-top: 2px; }
 
-.picture { width: max-content; max-width: 100%; margin: 20px auto 0; }
+.picture { width: 100%; margin: 20px 0 0; }
 
 .picture-body {
   --unit: calc(var(--dot) + var(--gap));
   display: grid;
-  grid-template-columns: 52px max-content 24px;
+  grid-template-columns: max-content max-content 24px;
   grid-template-rows: 14px auto 26px;
-  column-gap: 6px;
+  justify-content: space-between;
+  column-gap: 8px;
   row-gap: var(--gap);
 }
+
+.cap {
+  color: var(--quiet);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.cap-avg { grid-column: 3; grid-row: 1; align-self: start; }
+.cap-total { grid-column: 1; grid-row: 3; align-self: end; }
 
 .frame-row, .dotgrid, .frame-totals { display: grid; grid-template-columns: repeat(22, var(--dot)); gap: var(--gap); }
 
@@ -255,6 +277,8 @@ h1, h2 {
   white-space: nowrap;
 }
 
+.frame-row span { justify-self: center; }
+
 .band-labels {
   grid-column: 1;
   grid-row: 2;
@@ -262,7 +286,7 @@ h1, h2 {
   grid-auto-rows: var(--dot);
   gap: var(--gap);
   align-items: center;
-  text-align: right;
+  text-align: left;
   color: var(--quiet);
   font-size: 10px;
   line-height: 1;
@@ -371,7 +395,7 @@ h1, h2 {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin: 14px 0 0 58px;
+  margin: 0;
   color: var(--quiet);
   font-size: 12px;
 }
@@ -392,25 +416,29 @@ h1, h2 {
 
 .foot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
 
-.note { flex: none; }
-.hint { margin-top: 10px; }
 
 .facts {
   display: grid;
-  grid-template-columns: 1fr 1.3fr 1fr;
-  margin-top: 16px;
+  position: relative;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 18px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
 
-.facts > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
+.facts > div { padding: 0 14px; }
+.facts > div:first-child { padding-left: 0; }
+.facts > div:last-child { padding-right: 0; }
+.facts > div + div { border-left: 1px solid var(--line); }
 
 .facts dt { color: var(--quiet); font-size: 12px; }
 
@@ -422,6 +450,15 @@ h1, h2 {
   font-weight: 600;
 }
 
+.facts dd em {
+  margin-left: 6px;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--quiet);
+}
+
 .facts dd span {
   display: block;
   margin-top: 2px;
@@ -429,6 +466,32 @@ h1, h2 {
   font-size: 12px;
   font-weight: 400;
   color: var(--quiet);
+}
+
+.hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.hint li { display: inline-flex; align-items: center; gap: 4px; }
+
+.hint kbd {
+  min-width: 20px;
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
 }
 
 .segment {
@@ -445,7 +508,7 @@ h1, h2 {
   border-radius: 10px;
 }
 
-.chart-card .segment { width: min(100%, 420px); }
+.chart-card .segment { display: grid; width: 100%; }
 
 .segment::before {
   content: "";
@@ -489,7 +552,7 @@ h1, h2 {
 .text-btn:hover { background: var(--well); border-color: var(--line-strong); }
 .text-btn:active { background: var(--press); }
 
-.plot-wrap { position: relative; }
+.plot-wrap { position: relative; overflow: clip; border-radius: 12px; }
 .pair.open .plot-wrap.morph { transition: height 760ms var(--ease-io); }
 
 .pane {
@@ -607,22 +670,6 @@ h1, h2 {
   border-radius: 12px;
   line-height: 1.5;
 }
-
-.state p { margin: 0; }
-.state-reason { margin-top: 6px; color: var(--quiet); font-family: var(--mono, ui-monospace, monospace); font-size: 0.8125rem; overflow-wrap: anywhere; }
-.state-retry {
-  margin-top: 12px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-.state-retry:hover { background: var(--well); }
-
 @keyframes arrive {
   from { opacity: 0; transform: translateY(28px); }
 }
@@ -644,7 +691,8 @@ h1, h2 {
   margin-top: 14px;
 }
 
-.swatches { display: flex; }
+/* The 44px hit area overhangs by 13px so the visible dot sits on the card's text edge. */
+.swatches { display: flex; margin-left: -13px; }
 
 .swatch {
   width: 44px;
@@ -844,20 +892,19 @@ h1, h2 {
     transform-origin: center top;
   }
   .facts { grid-template-columns: 1fr; gap: 10px; }
-  .facts > div + div { border-left: 0; padding-left: 0; }
+  .facts > div, .facts > div:first-child, .facts > div:last-child { padding: 0; }
+  .facts > div + div { border-left: 0; }
 }
 
 @media (max-width: 480px) {
   :root { --dot: 9px; --gap: 3px; }
   .stage { padding: 16px; }
   h1, h2 { font-size: 22px; }
-  .total strong { font-size: 38px; }
-  .picture-body { grid-template-columns: 44px max-content; column-gap: 4px; }
-  .band-avgs { display: none; }
-  .legend { margin-left: 48px; }
+  .total-value { font-size: 38px; }
+  .picture-body { grid-template-columns: max-content max-content; column-gap: 6px; }
+  .band-avgs, .cap-avg { display: none; }
   .segment { width: 100%; }
   .term-body { padding: 8px 8px 10px; }
-  .swatch { width: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

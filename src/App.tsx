@@ -1,11 +1,12 @@
 ﻿import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { DotGrid, cellKey } from "./components/DotGrid";
 import { IsoPlot } from "./components/IsoPlot";
+import { Legend } from "./components/Legend";
 import { TerminalPlot } from "./components/TerminalPlot";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import { Tip, type TipAnchor } from "./components/Tip";
 import { copy } from "./copy";
-import { BAND_DEFS, STATS, dataProblem, tipText } from "./lib/data";
+import { BAND_DEFS, STATS, dataProblem, frameLabel, tipText } from "./lib/data";
 import { FRAMES, type Cell } from "./lib/grid";
 import { heatHex, setHeatStops } from "./lib/heat";
 import { prefersReducedMotion } from "./lib/motion";
@@ -154,15 +155,11 @@ export function App() {
     <main className="page">
       <div className={open ? "pair open" : "pair"} ref={pairRef}>
         <article className="stage source" aria-labelledby="picture-title" ref={sourceRef}>
-          <header className="stage-head">
-            <div>
-              <h1 id="picture-title">{copy.title}</h1>
-              <p className="quiet">{copy.range}</p>
-            </div>
-            <p className="total">
-              <strong>{total}</strong>
-              <span>{copy.unit}</span>
-            </p>
+          <header className="head-grid">
+            <h1 id="picture-title">{copy.title}</h1>
+            <strong className="total-value">{total}</strong>
+            <p className="quiet">{copy.range}</p>
+            <span className="total-unit">{copy.unit}</span>
           </header>
           <ThemeSwitcher themeId={themeId} onTheme={setThemeId} />
           {problem ? <p className="state" role="alert">{problem}</p> : (
@@ -180,6 +177,7 @@ export function App() {
               />
               <footer className="foot">
                 <p className="quiet">{copy.openHint}</p>
+                <Legend sized />
               </footer>
             </>
           )}
@@ -244,10 +242,21 @@ export function App() {
               </div>
               <div className="reveal" style={reveal(5)}>
                 <dt>{copy.chart.hold}</dt>
-                <dd>{STATS.hold.length}<span>{copy.chart.holdNote(holdBand.name)}</span></dd>
+                <dd>
+                  {STATS.hold.length}
+                  <em>{copy.chart.holdUnit}</em>
+                  <span>{copy.chart.holdNote(holdBand.name, frameLabel(STATS.hold.start), frameLabel(STATS.hold.start + STATS.hold.length - 1))}</span>
+                </dd>
               </div>
             </dl>
-            <p className="quiet hint reveal" style={reveal(6)}>{copy.chart.hints[mode]}</p>
+            <ul className="hint reveal" style={reveal(6)}>
+              {copy.chart.hints[mode].map((item) => (
+                <li key={item.label}>
+                  {item.keys.map((key) => <kbd key={key}>{key}</kbd>)}
+                  {item.label}
+                </li>
+              ))}
+            </ul>
           </article>
         </div>
       </div>
