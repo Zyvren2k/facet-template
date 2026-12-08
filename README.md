@@ -12,7 +12,15 @@ The page has six color schemes: Amber, Ember, Noir Red, Teal Amber, Cobalt Yello
 
 ![Terminal view](docs/preview-terminal.png)
 
-![Columns view](docs/preview-columns.png)
+![Column1 view](docs/column1.png)
+
+![Column2 view](docs/column2.png)
+
+![Column3 view](docs/column3.png)
+
+![Column4 view](docs/column4.png)
+
+![Column5 view](docs/column5.png)
 
 ## Change the data
 
